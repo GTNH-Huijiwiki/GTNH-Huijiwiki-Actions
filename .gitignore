@@ -2,4 +2,4 @@ __pycache__/
 *.pyc
 output/
 .env
-history-out/
+history-out*/

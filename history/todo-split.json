@@ -1,0 +1,756 @@
+[
+ {
+  "version": "2.9.2",
+  "prs": [
+   "GT5-Unofficial#8925",
+   "GT5-Unofficial#8927"
+  ],
+  "text": "装配线闪存的配方名称、默认作者和更新日期按玩家语言显示，已有闪存无需重写。只有从机器界面内打开的覆盖板才会在下次进入时自动展开；潜行右键机器侧面不会触发此行为。"
+ },
+ {
+  "version": "2.9.2",
+  "prs": [
+   "GT5-Unofficial#8928",
+   "GT5-Unofficial#8931"
+  ],
+  "text": "机械装甲的升级部件和部分核心更新了外观；流体单元、冷却单元更换材质。"
+ },
+ {
+  "version": "2.9.2",
+  "prs": [
+   "GT5-Unofficial#8932",
+   "GT5-Unofficial#8930"
+  ],
+  "text": "有抗火效果的实体不再受到 GT 的热伤害。修复旧存档中过滤式束流仓保存数据时因缺少字段反复报错。"
+ },
+ {
+  "version": "2.9.2",
+  "prs": [
+   "GT5-Unofficial#8921",
+   "GT5-Unofficial#8923",
+   "GT5-Unofficial#8924"
+  ],
+  "text": "将俄语词形变化数据移出语言文件；合并重复的机器提示文本，包括太空组装模块的说明。"
+ },
+ {
+  "version": "2.9.2",
+  "prs": [
+   "Hardcore-Ender-Expansion#58",
+   "Hardcore-Ender-Expansion#61"
+  ],
+  "text": "修复精华祭坛渲染器持有已卸载客户端世界的问题，并修正发光黑曜石重复的语言键。"
+ },
+ {
+  "version": "2.9.2",
+  "prs": [
+   "NotEnoughItems#1162",
+   "NotEnoughItems#1163"
+  ],
+  "text": "仅在数据变化时重建可用于各类配方的机器与物品索引，按钮和滚动条改用共用纹理。"
+ },
+ {
+  "version": "2.9.2",
+  "prs": [
+   "ChromaticTooltipsCompat#34",
+   "ChromaticTooltipsCompat#33"
+  ],
+  "text": "在 ModularUI2 的流体槽上按住 Shift 时，仍会显示流体数量、注册名和操作提示，化学式不再重复。另修正富文本提示中的修饰键标记。"
+ },
+ {
+  "version": "2.9.2",
+  "prs": [
+   "Hodgepodge#1076",
+   "Hodgepodge#1077"
+  ],
+  "text": "修复长距离传送后，已在同一地点的两名玩家可能只有一方看得见另一方的问题；清理滚动列表输入控件对旧客户端世界的引用。"
+ },
+ {
+  "version": "2.9.2",
+  "prs": [
+   "ModularUI2#179",
+   "ModularUI2#182"
+  ],
+  "text": "修复控件栈的内存泄漏；单行文本框出现滚动条后仍能继续输入。"
+ },
+ {
+  "version": "2.9.2",
+  "prs": [
+   "GT-New-Horizons-Modpack#27857",
+   "GT-New-Horizons-Modpack#27859"
+  ],
+  "text": "移除 LESU 及其 LV、MV、HV、EV、IV、LuV 升级任务和对应译文，共 7 个任务。LESU 方块在上一版已标记为弃用，本次移除的是任务。"
+ },
+ {
+  "version": "2.9.2",
+  "prs": [
+   "GT-New-Horizons-Modpack#27825",
+   "GT-New-Horizons-Modpack#27827"
+  ],
+  "text": "修正玻璃升级、线圈升级及终局任务中引用的机器：巨型工业高炉改为{{Item|放热壁炉}}，流体塑形机改为{{Item|大规模固化器}}；同步更新任务书译文。"
+ },
+ {
+  "version": "2.9.2",
+  "prs": [
+   "GT-New-Horizons-Modpack#27854",
+   "GT-New-Horizons-Modpack#27855"
+  ],
+  "text": "更新整合包时保留{{Item|能源护目镜}}的个人配置。IC2 流体单元与冷却单元改用新材质，本版仍保留这些物品。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "GT-New-Horizons-Modpack#28071",
+   "GT-New-Horizons-Modpack#28073",
+   "GT-New-Horizons-Modpack#28082",
+   "GT-New-Horizons-Modpack#28083"
+  ],
+  "text": "更新任务说明和多语言文本，将比特币小游戏任务线移入自动售货机章节。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "GT-New-Horizons-Modpack#27870",
+   "GT-New-Horizons-Modpack#28072"
+  ],
+  "text": "清理孤立的 LESU 任务条目，修正任务书中的拼写错误。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "GT-New-Horizons-Modpack#28074",
+   "GT-New-Horizons-Modpack#28080"
+  ],
+  "text": "发布包中的默认任务书改用 gzip 压缩。备份时排除 DistantHorizons.sqlite。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "GT-New-Horizons-Modpack#28081",
+   "GT-New-Horizons-Modpack#28077"
+  ],
+  "text": "AE2 增加石砖与苔石的伪装板配置。InGameInfoXML 改用 biomeprecipitation 标签显示降水信息。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "GT-New-Horizons-Modpack#28070",
+   "GT-New-Horizons-Modpack#28076",
+   "GT-New-Horizons-Modpack#28078",
+   "GT-New-Horizons-Modpack#28075"
+  ],
+  "text": "默认关闭 Ztones 的滚轮切换、原版绿宝石矿生成及 OpenBlocks 爆炸附魔对方块的破坏。停用 Roguelike Dungeons 中无法触发的奖励房间规则。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "Angelica#2409",
+   "Angelica#2395",
+   "Angelica#2381"
+  ],
+  "text": "增加字体格式、模组视频选项和着色器方块别名 API。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "Angelica#2405",
+   "Angelica#2391",
+   "Angelica#2383"
+  ],
+  "text": "地形多重绘制默认设为自动，加入流体剔除，并在渲染通道注册完毕后优化着色器统一变量。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "Angelica#2330",
+   "Angelica#2331",
+   "Angelica#2332",
+   "Angelica#2333",
+   "Angelica#2352"
+  ],
+  "text": "改进半透明物体排序，将半透明层与地形分开处理，调整发光效果的深度判定并加入深度剥离。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "Angelica#2376",
+   "Angelica#2388",
+   "Angelica#2402"
+  ],
+  "text": "修复流水穿透含液方块、Windows 下 AMD 显卡的顶点读取异常，以及 macOS 使用 SDL-GPU 时卡死的问题。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "Angelica#2403",
+   "Angelica#2389"
+  ],
+  "text": "Celeritas 更新至 2.6.3，修复部分持续集成环境中的 OpenGL 测试。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "GTNHLib#555",
+   "GTNHLib#556"
+  ],
+  "text": "新增槽位流体数量的通用格式化方法和罗马数字转换工具。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "GTNHLib#554",
+   "GTNHLib#558",
+   "GTNHLib#552"
+  ],
+  "text": "修复聊天中复杂 NBT 物品的提示和服务端图形界面的日志类加载，移除聊天物品名称外多余的方括号。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "GTNHLib#557",
+   "GTNHLib#551"
+  ],
+  "text": "将花盆渲染相关的 Mixin 限定在客户端加载。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "Hodgepodge#1117",
+   "Hodgepodge#1121"
+  ],
+  "text": "Forge 配置窗口和控件、IC2 与 Extra Utilities 的 NEI 配方标题支持本地化。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "Hodgepodge#1122",
+   "Hodgepodge#1129",
+   "Hodgepodge#1133"
+  ],
+  "text": "增加切换 Ztones 变种的按键、按游戏保存的聊天命令历史，以及关闭原版绿宝石矿生成的配置。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "Hodgepodge#1119",
+   "Hodgepodge#1125",
+   "Hodgepodge#1127",
+   "Hodgepodge#1134",
+   "Hodgepodge#1136"
+  ],
+  "text": "修复 BiblioCraft 遇到无效元数据时崩溃、手持扳手时漏斗轮廓错误、IC2 的 Mixin 失效、瞬间破坏方块后出现残影及 Extra Utilities 储液桶流体颜色缓存错误的问题。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "Hodgepodge#1120",
+   "Hodgepodge#1128",
+   "Hodgepodge#1112"
+  ],
+  "text": "合并经验球掉落，优化高等级抢夺下的生物掉落计算，并停用粒子碰撞检查。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "Hodgepodge#1111",
+   "Hodgepodge#1115",
+   "Hodgepodge#1126"
+  ],
+  "text": "安装 EndlessIDs 时停用重复扩容药水数组的补丁，消除药水相关的 Mixin 警告。药水和附魔等级改用 GTNHLib 生成罗马数字。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "Hodgepodge#1116",
+   "Hodgepodge#1124",
+   "Hodgepodge#1132",
+   "Hodgepodge#1114"
+  ],
+  "text": "按功能拆分原版 Mixin，集中管理调试开关，适配新版 RFB 类转换接口。超平坦世界创建界面的修复改为按局部变量序号定位。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "InGame-Info-XML#53",
+   "InGame-Info-XML#52"
+  ],
+  "text": "新增生物群系降水与已装备扭曲值标签。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "ModularUI2#185",
+   "ModularUI2#186"
+  ],
+  "text": "修复缩放时滚动文本截断和列表控件调整大小后的滚动范围。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "NotEnoughItems#1206",
+   "NotEnoughItems#1210",
+   "NotEnoughItems#1212"
+  ],
+  "text": "新增配方选项面板、收藏和按可合成状态排序的功能，用纹理覆盖层标记物品是否齐全。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "NotEnoughItems#1203",
+   "NotEnoughItems#1213",
+   "NotEnoughItems#1216",
+   "NotEnoughItems#1217"
+  ],
+  "text": "改善配方分页与滚动条，切换配方处理器时保持标签位置。合成链统计计入容器槽位以外的物品，并新增物品匹配 API。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "NotEnoughItems#1204",
+   "NotEnoughItems#1205",
+   "NotEnoughItems#1211"
+  ],
+  "text": "新增隐藏储罐流体数量提示的选项，统一流体槽上的数量格式。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "NotEnoughItems#1207",
+   "NotEnoughItems#1197",
+   "NotEnoughItems#1214",
+   "NotEnoughItems#1218",
+   "NotEnoughItems#1219"
+  ],
+  "text": "修正拉取物品时的 NBT 匹配、耗尽电量的 GT 工具匹配和 GT 流体数量显示，跳过无效催化剂，并修复自动合成音效导致的崩溃。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "NotEnoughItems#1202",
+   "NotEnoughItems#1208",
+   "NotEnoughItems#1196"
+  ],
+  "text": "修复带修饰键的快捷键触发两次、未绑定的快捷键意外触发，以及合成树中物品快捷键失效的问题。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "NotEnoughItems#1215",
+   "NotEnoughItems#1221"
+  ],
+  "text": "优化生物覆盖层的绘制，在失明等情况下剔除不可见内容，降低 CPU 占用。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "NotEnoughItems#1199",
+   "NotEnoughItems#1209"
+  ],
+  "text": "恢复 <code>INEIGuiAdapter</code> 的兼容方法和 <code>GuiRecipe</code> 的旧字段，供依赖这些接口的模组调用。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "GT5-Unofficial#9087",
+   "GT5-Unofficial#9071"
+  ],
+  "text": "用螺丝刀右击{{Item|无人机下行模块}}可切换无人机显示，编辑器按客户端语言显示默认机器名。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "GT5-Unofficial#9102",
+   "GT5-Unofficial#9105"
+  ],
+  "text": "压缩核聚变反应堆运行时显示聚变环，螺丝刀可切换显示。控制器提示中增加了该操作说明。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "GT5-Unofficial#9099",
+   "GT5-Unofficial#9136"
+  ],
+  "text": "WAILA 用物品数量单位显示 ME 输出缓存中的物品。样板输入总线（ME）和样板输入总成（ME）消除了重复的编程电路名称。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "GT5-Unofficial#9070",
+   "GT5-Unofficial#9080"
+  ],
+  "text": "修正{{Item|强化岩浆锅炉}}右击注入流体时对手持容器的处理，成组使用时每次只处理一个容器。熔融单元用完后返回一份独立的空单元。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "GT5-Unofficial#9069",
+   "GT5-Unofficial#9082"
+  ],
+  "text": "修复潜影贝导致{{Item|工业屠宰场}}崩溃的问题。{{Item|巨型石油裂化机}}缺少线圈时停止重复输出日志。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "GT5-Unofficial#9119",
+   "GT5-Unofficial#9072"
+  ],
+  "text": "复制太空电梯设置时一并复制第二环的设置。修复 GORGE 启用光影后因着色器计算异常导致的渲染问题。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "GT5-Unofficial#9067",
+   "GT5-Unofficial#9076",
+   "GT5-Unofficial#9131"
+  ],
+  "text": "机械装甲在地面潜行时将速度加成减半。装甲轮盘菜单的默认按键从 O 改为空。新增动态披风和披风样式，改进披风选择命令。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "GT5-Unofficial#9139",
+   "GT5-Unofficial#9084"
+  ],
+  "text": "{{Item|矿用炸药}}改用球形射线判定爆破范围，在附近合并同类掉落物。GT++ 框架现在可以攀爬。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "GT5-Unofficial#9066",
+   "GT5-Unofficial#9125"
+  ],
+  "text": "修复单人游戏切换维度后污染停止扩散的问题。修正罗斯128b 部分区块生成地物时的随机种子。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "GT5-Unofficial#9126",
+   "GT5-Unofficial#9133",
+   "GT5-Unofficial#9108"
+  ],
+  "text": "在 NEI 中按 GT 工具查询配方时匹配工具种类、主材料和最大储电量。流体图标的提示增加 GT 流体信息，统一槽位上的流体用量格式。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "GT5-Unofficial#9114",
+   "GT5-Unofficial#9121"
+  ],
+  "text": "NEI 的大型啤酒酿造室结构提示移除了输出总线。超级热交换机、太空采矿、太空组装等配方信息改为按语言文件显示。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "GT5-Unofficial#9135",
+   "GT5-Unofficial#9140",
+   "GT5-Unofficial#9115"
+  ],
+  "text": "{{Item|便携式扫描仪}}按客户端语言显示机器、管道和线缆名称。同步到客户端的提示也按客户端语言显示。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "GT5-Unofficial#9109",
+   "GT5-Unofficial#9107",
+   "GT5-Unofficial#9086"
+  ],
+  "text": "闪存的名称和说明、聊天消息及 GT++ 非矿石方块的采掘等级提示支持本地化。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "GT5-Unofficial#9081",
+   "GT5-Unofficial#9083",
+   "GT5-Unofficial#9130",
+   "GT5-Unofficial#9077",
+   "GT5-Unofficial#9117"
+  ],
+  "text": "未定元解析器的提示增加解题规则。纳米芯片组装复合体增加电路制作说明，更新净水相关的彩蛋文本。虚空采矿场、纳米芯片组装复合体和 PCB 工厂的提示改用 Markdown。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "GT5-Unofficial#9074",
+   "GT5-Unofficial#9079",
+   "GT5-Unofficial#9078"
+  ],
+  "text": "工业化学浸洗机的结构尺寸提示从 4×5×5 改为 5×4×5。DEFC 的聚变机械方块 Mk-II 要求更正为 4 至 5 级。移除束流管重复的提示。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "GT5-Unofficial#9073",
+   "GT5-Unofficial#9111"
+  ],
+  "text": "进阶聚爆压缩机和珠海渔场的并行公式明确按电压等级计算，分别为 1 + 电压等级 ÷ 2 和（电压等级 + 1）× 2。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "GT5-Unofficial#9103",
+   "GT5-Unofficial#9085",
+   "GT5-Unofficial#9035"
+  ],
+  "text": "极限工业温室优化种子、作物支撑物和掉落物的处理。机器检查输出是否为空时减少临时数组分配，跳过无自定义渲染的机器方块实体。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "GT5-Unofficial#9129",
+   "GT5-Unofficial#9042"
+  ],
+  "text": "修复 RunnableUpdates 引起的内存泄漏。机器方块实体失效时移除对应音效。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "MatterManipulator#154",
+   "MatterManipulator#155",
+   "MatterManipulator#156"
+  ],
+  "text": "默认使用调度器将工作分散到多个游戏刻。目标位置已有完全相同的方块时跳过放置，节省当刻的放置额度。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "MatterManipulator#157",
+   "MatterManipulator#151",
+   "MatterManipulator#153"
+  ],
+  "text": "上行器名称与提示支持本地化，改进 ME 仓缓存容量的显示。自由视角下按当前视点绘制框选尺。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "NewHorizonsCoreMod#2085",
+   "NewHorizonsCoreMod#2080",
+   "NewHorizonsCoreMod#2081"
+  ],
+  "text": "修复匠魂配方移除失效的问题，恢复用凿子转换发光琥珀砖的配方，修正巴纳德C树苗的元数据匹配。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "NewHorizonsCoreMod#2086",
+   "NewHorizonsCoreMod#2088"
+  ],
+  "text": "匠魂冶炼炉可以处理玄武质矿物沙。为计划移除的模组所涉及的物品加上弃用标记。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "Avaritia#91",
+   "Avaritia#89"
+  ],
+  "text": "修复寰宇支配之剑对部分生物重复触发死亡事件，以及抽屉和木桶中物品的寰宇覆盖层穿透方块显示的问题。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "Et-Futurum-Requiem#160",
+   "Et-Futurum-Requiem#161"
+  ],
+  "text": "修复旗帜资源包、水从灵魂沙上方拾取等问题。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "Et-Futurum-Requiem#162",
+   "Et-Futurum-Requiem#163"
+  ],
+  "text": "/locate 加入恶地矿井和海底神殿，并为烟熏炉、高炉添加提示。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "Hardcore-Ender-Expansion#66",
+   "Hardcore-Ender-Expansion#65"
+  ],
+  "text": "修复能量放置数据损坏和末影龙掉落经验过多的问题。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "OpenBlocks#73",
+   "OpenBlocks#74",
+   "OpenBlocks#75"
+  ],
+  "text": "修复建筑指南和加农炮动画的客户端处理、滑翔翼在天花板下发黑，以及部分操作意外加载区块的问题。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "OpenBlocks#76",
+   "OpenBlocks#77",
+   "OpenBlocks#81"
+  ],
+  "text": "高等级跳跃提升下电梯的表现更稳定。所有维度的雨水都会影响滑翔翼。新增取回墓碑时触发的事件。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "BetterQuesting#297",
+   "BetterQuesting#296"
+  ],
+  "text": "领取奖励后同步任务完成状态，降低死亡事件的处理优先级。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "BetterQuesting#298",
+   "BetterQuesting#293"
+  ],
+  "text": "重载任务数据库时写入日志，移除任务通知中的自定义提示。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "ServerUtilities#365",
+   "ServerUtilities#373"
+  ],
+  "text": "新增仪表板 HUD。服务器列表消息（MOTD）与玩家列表的页眉、页脚支持文本变量。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "ServerUtilities#381",
+   "ServerUtilities#377"
+  ],
+  "text": "重启后首次保存时跳过未修改的队伍和玩家数据。加载世界时清理空的强加载票据。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "ServerUtilities#378",
+   "ServerUtilities#368"
+  ],
+  "text": "修复区块认领界面引起的客户端世界对象泄漏，使 Witchery 的唤醒取消机制在集成服务器上生效。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "ServerUtilities#385",
+   "ServerUtilities#380",
+   "ServerUtilities#248"
+  ],
+  "text": "调整设置和管理面板的图标间距，在配置注释中加入变量文档链接，并重构 MOTD 处理逻辑。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "sparkNH#10",
+   "sparkNH#9"
+  ],
+  "text": "加入 GTNH 版 spark 性能分析模组，可逐刻分析耗时过长的游戏刻并查看调用树。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "sparkNH#11",
+   "sparkNH#6"
+  ],
+  "text": "调整非配置文件的存储目录，迁移至 GTNH 构建脚本。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "Binnie#132",
+   "Binnie#131"
+  ],
+  "text": "修复 BCConfig 未注册及 GUI 物品栏槽位未初始化。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "BloodMagic#169",
+   "BloodMagic#167",
+   "BloodMagic#170"
+  ],
+  "text": "修复与 Arcane Arteries 的兼容性崩溃、炼金通递杖右键交互，以及玩家离开末地时错误获得灵魂损伤效果的问题。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "BloodMagic#166",
+   "BloodMagic#168",
+   "BloodMagic#171"
+  ],
+  "text": "补全生命本质与指南文本的汉化、WAILA 仪式名称本地化，并清理血之祭坛提示中的重复流体行。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "Botania#175",
+   "Botania#174"
+  ],
+  "text": "{{Item|盖世六分仪}}测量圆的最大半径默认为 256 格，可通过 <code>sextant.maxRadius</code> 调整。命令补全缓存改为按需创建。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "ForbiddenMagic#38",
+   "ForbiddenMagic#39"
+  ],
+  "text": "修复简易研究模式下水晶书写工具及闪现焦点重复传送。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "ProjectRed#117",
+   "ProjectRed#113"
+  ],
+  "text": "可在工作台重命名集成电路蓝图。放置后的芯片标签保持可见。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "ProjectRed#118",
+   "ProjectRed#112",
+   "ProjectRed#115",
+   "ProjectRed#116"
+  ],
+  "text": "修正打印机电路空间、放置蓝图时计时器崩溃、跨世界计时和蓝图半透明边缘问题。修复区块重载后 Illumar 灯偶尔无法阻止刷怪的问题。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "ThaumicBases#82",
+   "ThaumicBases#80"
+  ],
+  "text": "调整节点连接器触发不稳定事件的逻辑并修复事件替换方块。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "ThaumicBases#81",
+   "ThaumicBases#79",
+   "ThaumicBases#74"
+  ],
+  "text": "修复 Overchanter 经验等级未同步、虚空铁砧判断和血色尖刺本地化。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "TinkersConstruct#373",
+   "TinkersConstruct#374",
+   "TinkersConstruct#370",
+   "TinkersConstruct#371"
+  ],
+  "text": "饥饿恢复仅在造成伤害时触发。修复玩家重载后投射物丢失所有者、采集黏液凝胶后黏液树叶不衰败及恶魂掉落堆叠数量错误的问题。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "VendingMachine#187",
+   "VendingMachine#186"
+  ],
+  "text": "进行可读性和维护性重构，并移除硬编码文字阴影。"
+ },
+ {
+  "version": "2.9.3",
+  "prs": [
+   "WitchingGadgets#158",
+   "WitchingGadgets#157"
+  ],
+  "text": "元始护甲恢复可附魔，并修正魔导手册中的炼狱高炉条目。"
+ }
+]

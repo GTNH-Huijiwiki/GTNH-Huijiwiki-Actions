@@ -1,0 +1,22 @@
+{
+  "pages": {
+    "基岩": {
+      "finish": true,
+      "notes": [
+        {"pr": "NewHorizonsCoreMod#1916",
+         "text": "{{Item|UEV机械方块}}及{{Item|UEV机器外壳}}改用{{Item|无尽板}}制作，不再需要{{Item|基岩板}}。"}
+      ]
+    },
+    "工业电弧炉": {
+      "finish": true,
+      "keep": [0],
+      "notes": [
+        {"pr": "GT5-Unofficial#6342",
+         "text": "结构重做为 19×17×11 固定结构（Sol_IX 设计），引入电极系统，弃用等离子模式，污染归零。",
+         "importance": "notable"},
+        {"pr": "NewHorizonsCoreMod#1705",
+         "text": "等离子电弧炉配方并入电弧炉配方池，不再需要氧气，使用编程电路1/11区分配方。"}
+      ]
+    }
+  }
+}
