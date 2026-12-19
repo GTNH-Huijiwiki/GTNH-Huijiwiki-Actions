@@ -1,0 +1,40 @@
+name: 采集更新历史
+
+on:
+  schedule:
+    # 每天 UTC 3:00 = 北京时间 11:00，排在每日汉化同步之后
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+    inputs:
+      versions:
+        description: '要处理的整合包版本，空格分隔，留空则处理最新的正式版（如 2.9.2 2.9.3）'
+        required: false
+        default: ''
+
+jobs:
+  history-sync:
+    runs-on: ubuntu-latest
+    environment: Wiki
+
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+
+      - name: 安装 Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: 采集并写入 Data:History
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          AUTHKEY: ${{ secrets.WIKI_AUTHKEY }}
+          BOT_USERNAME: ${{ secrets.BOT_USERNAME }}
+          BOT_PASSWORD: ${{ secrets.BOT_PASSWORD }}
+          VERSIONS: ${{ github.event.inputs.versions }}
+        run: |
+          if [ -n "$VERSIONS" ]; then
+            python scripts/history_sync.py --versions $VERSIONS
+          else
+            python scripts/history_sync.py
+          fi
