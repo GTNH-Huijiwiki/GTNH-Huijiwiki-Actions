@@ -1,7 +1,7 @@
 """把条目页里手写的“章节-历史”迁到 Data:History 的 PR 注释（Notes）。
 
 旧的写法是页面里手写版本标签和说明，大多数条目没有标明对应的 PR（2026-12 抽查：788 条里只有 26 条带 PR 链接）。
-迁移分三步，前两步可以交给人或子代理判断，第三步由脚本执行。
+迁移分三步，前两步可以交给人或子代理判断，第三步由脚本执行。条目模板在没有填写 章节-历史 时会自动读取数据表，所以迁完的页面只需删掉该参数。
 
   1. scan：读本地镜像里的页面，列出每一条的版本、说明和已有的 PR 引用。
        python scripts/history_migrate.py scan 基岩 工业电弧炉
@@ -15,8 +15,8 @@
   {
     "pages": {
       "基岩": {
-        "finish": true,                 # 已对应的条目迁完，页面的章节-历史改为 {{History}}
-        "keep": [0],                    # 可选：finish 时仍保留手写的条目序号（scan 里的 [n]），放在表格之前
+        "finish": true,                 # 已对应的条目迁完，删除页面的章节-历史参数，之后由条目模板自动生成
+        "keep": [0],                    # 可选：finish 时仍保留手写的条目序号（scan 里的 [n]），挪到章节-历史-首
         "notes": [
           {"pr": "NewHorizonsCoreMod#1916", "text": "说明（缺省时取原条目去掉版本和引用后的文字）",
            "importance": "routine"}     # 可选：routine、notable、headline
@@ -131,11 +131,15 @@ def apply(args):
         for note in spec.get("notes", []):
             upsert(note, [page])
         if spec.get("finish") and m:
+            # 条目模板在没有填写 章节-历史 时自动读取数据表，所以迁完的页面直接删掉这个参数；
+            # 仍要保留的手写条目挪到 章节-历史-首，显示在自动生成的表格之前。
             kept = [lines[i] for i in spec.get("keep", [])]
-            body = "\n".join(kept) + ("\n" if kept else "") + "{{History}}"
-            new = source[:m.start()] + "|章节-历史=" + body + source[m.end():]
+            if kept:
+                new = source[:m.start()] + "|章节-历史-首=" + "\n".join(kept) + source[m.end():]
+            else:
+                new = source[:m.start()] + source[m.end() + 1:]
             if args.dry_run:
-                print("%s：章节-历史（%d 条）将改为 {{History}}" % (page, len(lines)))
+                print("%s：章节-历史（%d 条）将删除，保留 %d 条放进章节-历史-首" % (page, len(lines), len(spec.get("keep", []))))
             else:
                 open(path, "w", encoding="utf-8").write(new)
                 print("已改写本地页面 %s，需要 python wiki.py push 上传" % page)
