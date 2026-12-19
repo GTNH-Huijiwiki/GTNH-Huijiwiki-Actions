@@ -213,6 +213,10 @@ def fetch_meta(keys, titles=None):
             except Exception as exc:
                 print("取标签失败", repo, str(exc)[:100], file=sys.stderr)
                 continue
+            if not data:
+                # 仓库已改名、删除或当前令牌无权访问时，接口返回空，跳过这一批并留下记录。
+                print("取不到仓库 %s，跳过其中 %d 个 PR 的标签" % (repo, len(chunk)), file=sys.stderr)
+                continue
             for n in chunk:
                 pr = data.get("p%d" % n)
                 if pr:
