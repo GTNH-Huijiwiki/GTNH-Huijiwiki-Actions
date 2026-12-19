@@ -305,6 +305,7 @@ def collect_prs(prev, version, changelog, until=None, with_pack=True):
             row["labels"] = info.get("labels", [])
             row["merged"] = info.get("merged", "")
             row["origin"] = info.get("origin", 0)
+            row["no_meta"] = not info  # 私有仓库等读不到时，写入时保留线上已有的标签、日期和回移信息
     return prs
 
 
@@ -343,6 +344,7 @@ def sync_version(wiki, version, prev, changelog, new, old, until=None, unrelease
         if unreleased and key in backports:
             row["shipped_by"], row["shipped_in"] = backports[key]
     shards = defaultdict(dict)
+    blind = {key for key, row in prs.items() if row.get("no_meta")}
     for (repo, number), row in prs.items():
         shards[(repo, number // SHARD)][number] = [
             number, cell(row["title"]), row["author"], row["build"], version, ",".join(row["labels"]), row["merged"],
@@ -350,6 +352,9 @@ def sync_version(wiki, version, prev, changelog, new, old, until=None, unrelease
     for (repo, k), new_rows in sorted(shards.items()):
         title = "Data:History/PR/%s/%d.tabx" % (repo, k)
         existing = {r[0]: (list(r) + [0, "", 0][len(r) - 7:]) for r in wiki.read_rows(title)}
+        for n, row in list(new_rows.items()):
+            if (repo, n) in blind and n in existing:
+                row[5:10] = existing[n][5:10]
         if unreleased:
             # 已记在更早版本名下的 PR 不改动（回移后同一功能可能在两边都出现）。
             new_rows = {n: r for n, r in new_rows.items() if n not in existing or existing[n][4] == version}
