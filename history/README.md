@@ -6,6 +6,8 @@
 |---|---|
 | `../scripts/history_sync.py` | 采集：把整合包版本的 PR、模组清单、模组变动写进维基的 `Data:History`。每天由 `history-sync.yml` 运行，也可在本地回填旧版本 |
 | `../scripts/history_migrate.py` | 迁移：把条目页手写的 `章节-历史` 转成 PR 注释，见该脚本开头的说明 |
+| `../scripts/history_lint.py` | 注释检查：漏链、系列总称、涉及页面、文风、图标；写完注释必须先跑，规范见维基页面 Project:历史重构 的“注释写作规范” |
+| `lint-stoplist.txt` | 检查脚本不当作漏链候选的泛称 |
 | `../examples/migrate-pilot.json` | 迁移决定文件的示例（基岩、工业电弧炉两页） |
 | `todo-split.json` | 88 条待拆写的旧说明。旧版本页把多个 PR 合成一条，其中成员在 GitHub 上没有互相引用，需要逐个 PR 写说明 |
 | `one-off/` | 一次性脚本，仅供参考：`build_data.py` 把 2.9.2、2.9.3 的旧版本页转成注释，`verify_links.py` 核对多 PR 条目的成员是否互相引用，`fetch_prs.py` 取 PR 信息。它们依赖早先的任务目录，不能直接重跑 |
