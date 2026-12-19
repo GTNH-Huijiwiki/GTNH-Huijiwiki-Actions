@@ -44,14 +44,18 @@ CHANGELOG_LINE = re.compile(
     r"^>\s*\*\s*(?P<title>.*?) by @(?P<author>[\w\-\[\]]+) in "
     r"https://github\.com/GTNewHorizons/(?P<repo>[^/]+)/pull/(?P<num>\d+)(?: \((?P<build>[^)]*)\))?\s*$")
 STABLE = re.compile(r"^\d+(\.\d+)+$")
+PRE = re.compile(r"^(?P<base>\d+(?:\.\d+)+)-(?P<kind>beta|rc|pre)-?(?P<n>\d+)$", re.I)
+PRE_RANK = {"beta": 0, "pre": 0, "rc": 1}
 
 PR_FIELDS = [("number", "number", "PR 编号"), ("title", "string", "标题"), ("author", "string", "作者"),
              ("build", "string", "构建号"), ("pack_version", "string", "整合包版本"),
              ("labels", "string", "GitHub 标签"), ("merged", "string", "合并日期"),
              ("origin", "number", "回移自（原 PR 编号，无则为 0）"),
              ("shipped_in", "string", "已随哪个正式版发布（仅每日构建中的原 PR）"),
-             ("shipped_by", "number", "发布时使用的回移 PR 编号，无则为 0")]
+             ("shipped_by", "number", "发布时使用的回移 PR 编号，无则为 0"),
+             ("first_seen", "string", "首次出现的测试版（直接进入正式版则为空）")]
 PR_COLUMNS = len(PR_FIELDS)
+PR_DEFAULTS = [0, "", 0, ""]  # 第 8 列起的默认值，用来补齐旧的短行
 MANIFEST_FIELDS = [("mod", "string", "模组"), ("build", "string", "构建号"),
                    ("side", "string", "端"), ("source", "string", "来源")]
 EVENT_FIELDS = [("pack_version", "string", "整合包版本"), ("mod", "string", "模组"),
@@ -96,33 +100,69 @@ def graphql(query):
 
 
 def version_key(version):
-    return tuple(int(x) for x in version.split("."))
+    """版本排序键：同一基础版本下，beta 在 RC 前，测试版都在正式版前。"""
+    m = PRE.match(version)
+    nums = tuple(int(x) for x in (m["base"] if m else version).split("."))
+    if m:
+        return (nums, 0, PRE_RANK[m["kind"].lower()], int(m["n"]))
+    return (nums, 1, 0, 0)
 
 
 # ── 官方清单与日志 ──────────────────────────────────────────
 
 
 def stable_versions():
+    """有清单的正式版（2.8.4 起）。更早的版本只有更新日志，用 all_stable_versions。"""
     names = [item["name"] for item in api_json(CONTENTS + "manifests")]
     return sorted((n[:-5] for n in names if n.endswith(".json") and STABLE.match(n[:-5])), key=version_key)
 
 
-def changelog_names():
-    names = [item["name"] for item in api_json(CONTENTS + "changelogs")]
-    return {m.group(2): n for n in names for m in [CHANGELOG_NAME.match(n)] if m}
+_index = None
+
+
+def changelog_index():
+    """{(起点版本, 终点版本): 日志文件名}，包含正式版、测试版（beta、RC）和 daily。"""
+    global _index
+    if _index is None:
+        _index = {}
+        for item in api_json(CONTENTS + "changelogs"):
+            m = CHANGELOG_NAME.match(item["name"])
+            if m:
+                _index[(m.group(1), m.group(2))] = item["name"]
+    return _index
+
+
+def all_stable_versions():
+    found = set()
+    for src, tgt in changelog_index():
+        for v in (src, tgt):
+            if STABLE.match(v):
+                found.add(v)
+    return sorted(found, key=version_key)
 
 
 def previous_version(version):
-    """日志文件名 changelog from X to Y 里的 X。"""
-    for name in api_json(CONTENTS + "changelogs"):
-        m = CHANGELOG_NAME.match(name["name"])
-        if m and m.group(2) == version:
-            return m.group(1), name["name"]
-    return None, None
+    """上一个正式版及两版之间的累计日志。同一个终点有多个起点时（如 2.7.1 既有从 2.6.1、也有从 2.7.0 起的），取最近的正式版。"""
+    candidates = [src for (src, tgt) in changelog_index() if tgt == version and STABLE.match(src)]
+    if not candidates:
+        return None, None
+    src = max(candidates, key=version_key)
+    return src, changelog_index()[(src, version)]
+
+
+def prereleases(prev, version):
+    """某个正式版之前发布的测试版（beta、RC），按发布顺序；只认从上一个正式版起的累计日志。"""
+    found = [tgt for (src, tgt) in changelog_index()
+             if src == prev and PRE.match(tgt) and PRE.match(tgt)["base"] == version]
+    return sorted(found, key=version_key)
 
 
 def load_manifest(version):
-    data = json.loads(http(RAW + "manifests/" + urllib.parse.quote(version + ".json"), accept="*/*"))
+    """模组清单；官方只保留了 2.8.4 起的清单，取不到时返回 None。"""
+    try:
+        data = json.loads(http(RAW + "manifests/" + urllib.parse.quote(version + ".json"), accept="*/*"))
+    except Exception:
+        return None
     mods = {}
     for source, key in (("github", "github_mods"), ("external", "external_mods")):
         for name, info in data.get(key, {}).items():
@@ -130,8 +170,16 @@ def load_manifest(version):
     return mods
 
 
-def read_changelog(name, version):
-    text = http(RAW + "changelogs/" + urllib.parse.quote(name), accept="*/*").decode("utf-8", errors="replace")
+_texts = {}
+
+
+def changelog_text(name):
+    if name not in _texts:
+        _texts[name] = http(RAW + "changelogs/" + urllib.parse.quote(name), accept="*/*").decode("utf-8", errors="replace")
+    return _texts[name]
+
+
+def parse_prs(text, version):
     rows = {}
     for line in text.splitlines():
         m = CHANGELOG_LINE.match(line)
@@ -139,6 +187,63 @@ def read_changelog(name, version):
             rows[(m["repo"], int(m["num"]))] = {
                 "title": m["title"], "author": m["author"], "build": m["build"] or "", "pack_version": version}
     return rows
+
+
+def read_changelog(name, version):
+    return parse_prs(changelog_text(name), version)
+
+
+# 日志里模组变动的标题行有两种写法：旧的“# Updated 名称 (旧 --> 新)”，新的“# Updated - 名称 - 旧 --> 新”。
+UPDATED_OLD = re.compile(r"^# Updated (?P<name>\S+) \((?P<old>\S+?)(?:@Side\.\w+)? -->\s+(?P<new>\S+?)(?:@Side\.\w+)?\)\s*$")
+UPDATED_NEW = re.compile(r"^# Updated - (?P<name>.+?) - (?P<old>\S+) --> (?P<new>\S+)\s*$")
+NEW_MOD = re.compile(r"^# New Mod - (?P<name>.+?)(?:(?::| \()(?P<ver>[^ )@]+))?(?:@\S+)?\)?\s*$")
+LIST_ITEM = re.compile(r"^>\s*\*\s*(?P<name>.+?)\s*$")
+
+
+def parse_events(text, version):
+    """从更新日志的标题行得出模组新增、升级、移除；没有清单的早期版本用它。"""
+    events, added = [], set()
+    section = ""
+    for line in text.splitlines():
+        if line.startswith("# "):
+            section = "removed" if line.startswith("# Mods Removed") else "new" if line.startswith("# New Mods") else ""
+            m = UPDATED_OLD.match(line) or UPDATED_NEW.match(line)
+            if m:
+                events.append([version, m["name"], "update", m["old"], m["new"]])
+                continue
+            m = NEW_MOD.match(line)
+            if m:
+                events.append([version, m["name"], "add", "", m["ver"] or ""])
+                added.add(m["name"])
+        elif section:
+            m = LIST_ITEM.match(line)
+            if m and section == "removed":
+                events.append([version, m["name"], "remove", "", ""])
+            elif m and section == "new" and m["name"] not in added:
+                events.append([version, m["name"], "add", "", ""])
+                added.add(m["name"])
+    return sorted(events, key=lambda r: r[1].lower())
+
+
+def diff_events(version, new, old):
+    events = []
+    for name in sorted(set(new) | set(old), key=str.lower):
+        if name not in old:
+            events.append([version, name, "add", "", new[name]["build"]])
+        elif name not in new:
+            events.append([version, name, "remove", old[name]["build"], ""])
+        elif new[name]["build"] != old[name]["build"]:
+            events.append([version, name, "update", old[name]["build"], new[name]["build"]])
+    return events
+
+
+def module_events(prev, version, changelog):
+    """prev 到 version 的模组变动，及 version 的清单（没有则为 None）。有两边清单就比较清单，否则读日志标题行。"""
+    new, old = load_manifest(version), load_manifest(prev)
+    if new is not None and old is not None:
+        return diff_events(version, new, old), new
+    name = changelog or changelog_index().get((prev, version))
+    return (parse_events(changelog_text(name), version) if name else []), new
 
 
 # ── 整合包本体仓库的 PR ─────────────────────────────────────
@@ -168,7 +273,8 @@ def pack_repo_prs(prev, version, until=None):
             rows[(PACK_REPO, item["number"])] = {
                 "title": item["title"], "author": item["user"]["login"], "build": version,
                 "pack_version": version,
-                "labels": [x["name"] for x in item["labels"]], "merged": (item["closed_at"] or "")[:10]}
+                "labels": [x["name"] for x in item["labels"]], "merged": (item["closed_at"] or "")[:10],
+                "merged_at": item["closed_at"] or ""}
         if len(items) < 100:
             break
         page += 1
@@ -291,9 +397,27 @@ class Wiki:
 # ── 主流程 ──────────────────────────────────────────────────
 
 
-def collect_prs(prev, version, changelog, until=None, with_pack=True):
-    """一个整合包版本的全部 PR：官方日志里的，加上整合包本体仓库在两版发布之间合并的。"""
+def inherit_backport_labels(prs):
+    """回移 PR 常常没有标签，从原 PR 取（原 PR 与回移在同一个仓库）。"""
+    need = {(repo, row["origin"]): key for key, row in prs.items()
+            for repo in [key[0]] if row.get("origin") and not row.get("labels")}
+    if not need:
+        return
+    meta = fetch_meta(list(need))
+    for origin_key, key in need.items():
+        info = meta.get(origin_key)
+        if info and info["labels"]:
+            prs[key]["labels"] = info["labels"]
+
+
+def collect_prs(prev, version, changelog, until=None, with_pack=True, extra=None):
+    """一个整合包版本的全部 PR：官方日志里的，加上整合包本体仓库在两版发布之间合并的。
+
+    extra 是只出现在测试版、没有进入最终日志的 PR（保持它们自己的 pack_version）。
+    """
     prs = dict(read_changelog(changelog, version))
+    for key, row in (extra or {}).items():
+        prs.setdefault(key, row)
     if with_pack:
         for key, row in pack_repo_prs(prev, version, until).items():
             prs.setdefault(key, row)
@@ -306,67 +430,79 @@ def collect_prs(prev, version, changelog, until=None, with_pack=True):
             row["merged"] = info.get("merged", "")
             row["origin"] = info.get("origin", 0)
             row["no_meta"] = not info  # 私有仓库等读不到时，写入时保留线上已有的标签、日期和回移信息
+    inherit_backport_labels(prs)
     return prs
 
 
-def sync_version(wiki, version, prev, changelog, new, old, until=None, unreleased=False, backports=None):
-    """写入一个整合包版本的清单、模组变动和 PR 索引。
+def first_seen(prev, pres, prs):
+    """给每个 PR 标出首次出现的测试版；返回只出现在测试版里的 PR（没有进入 prs）。
 
-    unreleased 为真时处理的是尚未发布的版本（每日构建）：已经记在更早正式版名下的 PR 不改动，
-    且整合包本体仓库的 PR 取到当前时刻为止。
+    官方给的是从上一个正式版累计的日志，最早包含某个 PR 的测试版就是它首次出现的地方。
+    整合包本体仓库的 PR 不在日志里，按合并时刻与各测试版发布时刻比较。
     """
-    backports = backports or {}
-    print("== %s（上一版 %s%s）" % (version, prev, "，未发布" if unreleased else ""))
-    summary = "更新历史采集：整合包 %s%s" % (version, "（每日构建）" if unreleased else "")
+    seen, orphans = {}, {}
+    for pre in pres:
+        name = changelog_index().get((prev, pre))
+        if not name:
+            continue
+        for key, row in parse_prs(changelog_text(name), pre).items():
+            seen.setdefault(key, pre)
+            orphans.setdefault(key, row)
+    dates = [(pre, release_date(pre)) for pre in pres]
+    for key, row in prs.items():
+        row["first_seen"] = seen.get(key, "")
+        if key[0] == PACK_REPO and row.get("merged_at"):
+            for pre, date in dates:
+                if date and row["merged_at"] <= date:
+                    row["first_seen"] = pre
+                    break
+    return {k: r for k, r in orphans.items() if k not in prs}
 
-    # 模组清单与变动
-    rows = [[n, i["build"], i["side"], i["source"]] for n, i in sorted(new.items(), key=lambda x: x[0].lower())]
+
+def write_manifest(wiki, version, mods, summary):
+    if mods is None:
+        return
+    rows = [[n, i["build"], i["side"], i["source"]] for n, i in sorted(mods.items(), key=lambda x: x[0].lower())]
     wiki.write("Data:History/Manifest/%s.tabx" % version,
                tabx_text(MANIFEST_FIELDS, rows, "整合包 %s 的模组清单，由脚本从官方清单生成" % version), summary)
-    events = []
-    for name in sorted(set(new) | set(old), key=str.lower):
-        if name not in old:
-            events.append([version, name, "add", "", new[name]["build"]])
-        elif name not in new:
-            events.append([version, name, "remove", old[name]["build"], ""])
-        elif new[name]["build"] != old[name]["build"]:
-            events.append([version, name, "update", old[name]["build"], new[name]["build"]])
+
+
+def write_events(wiki, version, events, summary):
     series = ".".join(version.split(".")[:2])
     title = "Data:History/ModEvents/%s.tabx" % series
     kept = [r for r in wiki.read_rows(title) if r[0] != version]
     merged = sorted(kept + events, key=lambda r: (version_key(r[0]), r[1].lower()))
-    wiki.write(title, tabx_text(EVENT_FIELDS, merged, "%s 系列各版本的模组新增、升级、移除，由脚本比较相邻两版清单生成" % series), summary)
+    wiki.write(title, tabx_text(EVENT_FIELDS, merged, "%s 系列各版本的模组新增、升级、移除，由脚本比较相邻两版清单或读更新日志得出" % series), summary)
 
-    # PR 索引
-    prs = collect_prs(prev, version, changelog, until)
-    for key, row in prs.items():
-        row["shipped_in"], row["shipped_by"] = "", 0
-        if unreleased and key in backports:
-            row["shipped_by"], row["shipped_in"] = backports[key]
+
+def write_prs(wiki, version, prs, summary, claim=None):
+    """写 PR 索引分片。claim 给出时处理的是未发布版本：只覆盖线上还没有的行，或 claim 认领的行。"""
     shards = defaultdict(dict)
     blind = {key for key, row in prs.items() if row.get("no_meta")}
     for (repo, number), row in prs.items():
         shards[(repo, number // SHARD)][number] = [
-            number, cell(row["title"]), row["author"], row["build"], version, ",".join(row["labels"]), row["merged"],
-            row.get("origin", 0), row["shipped_in"], row["shipped_by"]]
+            number, cell(row["title"]), row["author"], row["build"], row.get("pack_version", version),
+            ",".join(row["labels"]), row["merged"], row.get("origin", 0), row.get("shipped_in", ""),
+            row.get("shipped_by", 0), row.get("first_seen", "")]
     for (repo, k), new_rows in sorted(shards.items()):
         title = "Data:History/PR/%s/%d.tabx" % (repo, k)
-        existing = {r[0]: (list(r) + [0, "", 0][len(r) - 7:]) for r in wiki.read_rows(title)}
+        existing = {r[0]: (list(r) + PR_DEFAULTS[len(r) - 7:]) for r in wiki.read_rows(title)}
         for n, row in list(new_rows.items()):
             if (repo, n) in blind and n in existing:
                 row[5:10] = existing[n][5:10]
-        if unreleased:
-            # 已记在更早版本名下的 PR 不改动（回移后同一功能可能在两边都出现）。
-            new_rows = {n: r for n, r in new_rows.items() if n not in existing or existing[n][4] == version}
+        if claim:
+            new_rows = {n: r for n, r in new_rows.items() if n not in existing or claim(repo, existing[n])}
         existing.update(new_rows)
         data = [existing[n] for n in sorted(existing)]
         wiki.write(title, tabx_text(PR_FIELDS, data, "PR 索引，只由脚本写入"), summary)
-    print("PR %d 条，分片 %d 个；模组变动 %d 条" % (len(prs), len(shards), len(events)))
+    return len(shards)
 
-    # 新出现的仓库追加到 Repos.tabx
+
+def add_repos(wiki, mods, prs, summary):
+    """新出现的仓库追加到 Repos.tabx。"""
     known = {r[0]: r for r in wiki.read_rows("Data:History/Repos.tabx")}
     added = 0
-    for name, info in new.items():
+    for name, info in (mods or {}).items():
         if name not in known:
             known[name] = [name, info["source"], "", "", "", "active", ""]
             added += 1
@@ -380,16 +516,49 @@ def sync_version(wiki, version, prev, changelog, new, old, until=None, unrelease
         print("Repos 新增", added, "行")
 
 
+def sync_prerelease(wiki, version, pred, label=""):
+    """一个测试版的清单与模组变动（相对上一个测试版，第一个测试版相对上一个正式版）。PR 不在这里写。"""
+    summary = "更新历史采集：整合包 %s（测试版）" % version
+    events, mods = module_events(pred, version, changelog_index().get((pred, version)))
+    write_manifest(wiki, version, mods, summary)
+    write_events(wiki, version, events, summary)
+    print("   测试版 %s（上一版 %s）：模组变动 %d 条%s" % (version, pred, len(events), "" if mods is not None else "，无清单，读日志得出"))
+
+
+def sync_prereleases(wiki, prev, pres):
+    pred = prev
+    for pre in pres:
+        sync_prerelease(wiki, pre, pred)
+        pred = pre
+
+
 def sync_stable(wiki, version):
     prev, changelog = previous_version(version)
     if not prev:
         print("找不到 %s 的更新日志，跳过" % version)
         return
-    sync_version(wiki, version, prev, changelog, load_manifest(version), load_manifest(prev))
+    print("== %s（上一版 %s）" % (version, prev))
+    summary = "更新历史采集：整合包 %s" % version
+    pres = prereleases(prev, version)
+    sync_prereleases(wiki, prev, pres)
+    events, mods = module_events(prev, version, changelog)
+    write_manifest(wiki, version, mods, summary)
+    write_events(wiki, version, events, summary)
+    # 先找出只出现在测试版、没有进入最终日志的 PR，再收集全部 PR 并标首次出现
+    orphans = first_seen(prev, pres, read_changelog(changelog, version))
+    prs = collect_prs(prev, version, changelog, extra=orphans)
+    first_seen(prev, pres, {k: r for k, r in prs.items() if k not in orphans})
+    count = write_prs(wiki, version, prs, summary)
+    print("PR %d 条（其中 %d 条只出现在测试版），分片 %d 个；模组变动 %d 条" % (len(prs), len(orphans), count, len(events)))
+    add_repos(wiki, mods, prs, summary)
 
 
 def sync_daily(wiki, latest):
-    """每日构建：相对最新正式版的全部 PR 都算作下一个版本的内容，不做筛选。"""
+    """每日构建：相对最新正式版的全部 PR 都算作下一个版本的内容，不做筛选。
+
+    这个版本如果已经发布过测试版，测试版的清单、变动和“首次出现”也一起处理。
+    正式版发布后，原先记在它名下却没有进入它的日志的 PR 会被重新认领到下一个版本（见 claim）。
+    """
     info = json.loads(http(RAW + "manifests/daily.json", accept="*/*"))
     m = re.match(r"^(\d+\.\d+\.\d+)", info.get("config", ""))
     if not m:
@@ -397,14 +566,47 @@ def sync_daily(wiki, latest):
         return
     version = m.group(1)
     changelog = "changelog from %s to daily.md" % latest
-    if changelog not in changelog_files():
+    if changelog not in changelog_index().values():
         print("没有 %s，跳过每日构建" % changelog)
         return
     now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     backports = released_backports(latest)
     print("同系列正式版里已发布过的回移：%d 个" % len(backports))
-    sync_version(wiki, version, latest, changelog, load_manifest("daily"), load_manifest(latest),
-                 until=now, unreleased=True, backports=backports)
+    print("== %s（上一版 %s，未发布）" % (version, latest))
+    summary = "更新历史采集：整合包 %s（每日构建）" % version
+    pres = prereleases(latest, version)
+    sync_prereleases(wiki, latest, pres)
+    events, daily_mods = module_events(latest, "daily", changelog)
+    events = [[version] + r[1:] for r in events]
+    write_manifest(wiki, version, daily_mods, summary)
+    write_events(wiki, version, events, summary)
+
+    prs = collect_prs(latest, version, changelog, until=now)
+    first_seen(latest, pres, prs)
+    for key, row in prs.items():
+        row["pack_version"] = version
+        row["shipped_in"], row["shipped_by"] = "", 0
+        if key in backports:
+            row["shipped_by"], row["shipped_in"] = backports[key]
+
+    # 认领规则：线上没有的行；已记在这个版本名下的行；以及记在最新正式版名下、却不在它的日志里的行
+    # （正式版发布后才合并的内容，之前被暂记为这个正式版）。整合包本体仓库的 PR 则看合并日期是否晚于正式版发布。
+    latest_prev, latest_log = previous_version(latest)
+    shipped = set(read_changelog(latest_log, latest)) if latest_log else set()
+    released_at = (release_date(latest) or "")[:10]
+
+    def claim(repo, row):
+        if row[4] == version:
+            return True
+        if row[4] != latest:
+            return False
+        if repo == PACK_REPO:
+            return bool(released_at) and row[6] > released_at
+        return (repo, row[0]) not in shipped
+
+    count = write_prs(wiki, version, prs, summary, claim)
+    print("PR %d 条，分片 %d 个；模组变动 %d 条" % (len(prs), count, len(events)))
+    add_repos(wiki, daily_mods, prs, summary)
 
 
 def released_backports(latest):
@@ -428,13 +630,9 @@ def released_backports(latest):
     return found
 
 
-def changelog_files():
-    return {item["name"] for item in api_json(CONTENTS + "changelogs")}
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--versions", nargs="+", help="要处理的正式版；默认处理最新的正式版，并同步每日构建")
+    parser.add_argument("--versions", nargs="+", help="要处理的正式版（其测试版一并处理）；默认处理最新的正式版，并同步每日构建")
     parser.add_argument("--no-daily", action="store_true", help="不同步每日构建")
     parser.add_argument("--dry-run", action="store_true", help="不连维基，只写到 --out 目录")
     parser.add_argument("--out", default="history-out", help="dry-run 的输出目录")
