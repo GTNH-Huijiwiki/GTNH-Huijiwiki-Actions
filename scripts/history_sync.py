@@ -4,7 +4,7 @@
   GTNewHorizons/DreamAssemblerXXL 的 releases/manifests/<版本>.json（模组清单）
   GTNewHorizons/DreamAssemblerXXL 的 releases/changelogs/changelog from X to Y.md（每个模组的 PR 与构建号）
   GTNewHorizons/GT-New-Horizons-Modpack 在相邻两个版本发布时间之间合并的 PR（官方日志不含整合包本体）
-  GitHub GraphQL：补取标签与合并日期
+  GitHub GraphQL：补取标签、开启与合并时间、增删行数、改动文件数
 
 写入的表（脚本独占，人工不要改）
   Data:History/Manifest/<版本>.tabx
@@ -17,6 +17,7 @@ Notes/ 下的人工注释从不读写。
   python scripts/history_sync.py                      处理最新的正式版，并同步每日构建（记在下一个版本号名下）
   python scripts/history_sync.py --versions 2.9.2 2.9.3   只处理指定的正式版（本地回填用）
   python scripts/history_sync.py --dry-run --out DIR  不连维基，把要写的页面存到 DIR
+  python scripts/history_sync.py --fill-details       给线上已有的 PR 行补开启与合并时间、改动规模（本地一次性回填）
 
 环境变量：GITHUB_TOKEN（Actions 自带；本地没有时用 gh auth token）、AUTHKEY、BOT_USERNAME、BOT_PASSWORD。
 """
@@ -53,9 +54,14 @@ PR_FIELDS = [("number", "number", "PR 编号"), ("title", "string", "标题"), (
              ("origin", "number", "回移自（原 PR 编号，无则为 0）"),
              ("shipped_in", "string", "已随哪个正式版发布（仅每日构建中的原 PR）"),
              ("shipped_by", "number", "发布时使用的回移 PR 编号，无则为 0"),
-             ("first_seen", "string", "首次出现的测试版（直接进入正式版则为空）")]
+             ("first_seen", "string", "首次出现的测试版（直接进入正式版则为空）"),
+             ("opened_at", "string", "开启时间（UTC，ISO 8601）"), ("merged_at", "string", "合并时间（UTC，ISO 8601）"),
+             ("additions", "number", "新增行数"), ("deletions", "number", "删除行数"),
+             ("changed_files", "number", "改动文件数")]
 PR_COLUMNS = len(PR_FIELDS)
-PR_DEFAULTS = [0, "", 0, ""]  # 第 8 列起的默认值，用来补齐旧的短行
+PR_DEFAULTS = [0, "", 0, "", "", "", 0, 0, 0]  # 第 8 列起的默认值，用来补齐旧的短行
+DETAIL_FIELDS = ("opened_at", "merged_at", "additions", "deletions", "changed_files")
+DETAIL_DEFAULTS = ("", "", 0, 0, 0)
 MANIFEST_FIELDS = [("mod", "string", "模组"), ("build", "string", "构建号"),
                    ("side", "string", "端"), ("source", "string", "来源")]
 EVENT_FIELDS = [("pack_version", "string", "整合包版本"), ("mod", "string", "模组"),
@@ -305,7 +311,7 @@ def find_origin(repo, title, body, base):
 
 
 def fetch_meta(keys, titles=None):
-    """按仓库分批取标签、合并日期，并识别回移（titles 给出各 PR 的标题）。"""
+    """按仓库分批取标签、开启与合并时间、改动规模，并识别回移（titles 给出各 PR 的标题）。"""
     by_repo = defaultdict(list)
     for repo, number in keys:
         by_repo[repo].append(number)
@@ -313,7 +319,7 @@ def fetch_meta(keys, titles=None):
     for repo, numbers in by_repo.items():
         for i in range(0, len(numbers), 40):
             chunk = numbers[i:i + 40]
-            body = " ".join("p%d: pullRequest(number:%d){mergedAt baseRefName body labels(first:20){nodes{name}}}" % (n, n) for n in chunk)
+            body = " ".join("p%d: pullRequest(number:%d){createdAt mergedAt additions deletions changedFiles baseRefName body labels(first:20){nodes{name}}}" % (n, n) for n in chunk)
             try:
                 data = graphql('{ repository(owner:"%s", name:"%s") { %s } }' % (OWNER, repo, body))["repository"]
             except Exception as exc:
@@ -328,6 +334,9 @@ def fetch_meta(keys, titles=None):
                 if pr:
                     title = (titles or {}).get((repo, n), "")
                     meta[(repo, n)] = {"merged": (pr["mergedAt"] or "")[:10],
+                                       "opened_at": pr["createdAt"] or "", "merged_at": pr["mergedAt"] or "",
+                                       "additions": pr["additions"] or 0, "deletions": pr["deletions"] or 0,
+                                       "changed_files": pr["changedFiles"] or 0,
                                        "labels": [x["name"] for x in pr["labels"]["nodes"]],
                                        "origin": find_origin(repo, title, pr["body"], pr["baseRefName"])}
     return meta
@@ -376,6 +385,30 @@ class Wiki:
         except ValueError:
             return None
 
+    def list_titles(self, prefix):
+        """Data 命名空间下以 prefix 开头的页面标题（prefix 不含命名空间）；dry-run 时列本地目录。"""
+        if self.dry_out:
+            base = os.path.join(self.dry_out, "Data_" + prefix.split("/")[0])
+            root = os.path.join(self.dry_out, "Data_" + prefix.rstrip("/").replace("/", os.sep))
+            found = []
+            for folder, _dirs, files in os.walk(os.path.dirname(root) if not os.path.isdir(root) else root):
+                for name in files:
+                    rel = os.path.relpath(os.path.join(folder, name), self.dry_out).replace(os.sep, "/")
+                    title = "Data:" + rel[len("Data_"):]
+                    if title.startswith("Data:" + prefix):
+                        found.append(title)
+            return sorted(found)
+        spaces = self.wiki._get({"action": "query", "meta": "siteinfo", "siprop": "namespaces", "format": "json"})
+        data_ns = next(int(k) for k, v in spaces["query"]["namespaces"].items() if v.get("canonical") == "Data")
+        titles, params = [], {"action": "query", "list": "allpages", "apnamespace": data_ns,
+                              "apprefix": prefix, "aplimit": 500, "format": "json"}
+        while True:
+            data = self.wiki._get(params)
+            titles += [x["title"] for x in data["query"]["allpages"]]
+            if "continue" not in data:
+                return titles
+            params.update(data["continue"])
+
     def read_rows(self, title):
         text = self.read(title)
         return json.loads(text)["data"] if text else []
@@ -422,14 +455,19 @@ def collect_prs(prev, version, changelog, until=None, with_pack=True, extra=None
         for key, row in pack_repo_prs(prev, version, until).items():
             prs.setdefault(key, row)
     titles = {k: r["title"] for k, r in prs.items()}
-    meta = fetch_meta([k for k, r in prs.items() if "labels" not in r], titles)
+    meta = fetch_meta(list(prs), titles)
     for key, row in prs.items():
+        info = meta.get(key, {})
         if "labels" not in row:
-            info = meta.get(key, {})
             row["labels"] = info.get("labels", [])
             row["merged"] = info.get("merged", "")
             row["origin"] = info.get("origin", 0)
-            row["no_meta"] = not info  # 私有仓库等读不到时，写入时保留线上已有的标签、日期和回移信息
+        for field, default in zip(DETAIL_FIELDS, DETAIL_DEFAULTS):
+            if field in info:
+                row[field] = info[field]
+            else:
+                row.setdefault(field, default)
+        row["no_meta"] = not info  # 私有仓库等读不到时，写入时保留线上已有的标签、日期、回移信息和详情
     inherit_backport_labels(prs)
     return prs
 
@@ -483,13 +521,14 @@ def write_prs(wiki, version, prs, summary, claim=None):
         shards[(repo, number // SHARD)][number] = [
             number, cell(row["title"]), row["author"], row["build"], row.get("pack_version", version),
             ",".join(row["labels"]), row["merged"], row.get("origin", 0), row.get("shipped_in", ""),
-            row.get("shipped_by", 0), row.get("first_seen", "")]
+            row.get("shipped_by", 0), row.get("first_seen", "")] + [row.get(f, d) for f, d in zip(DETAIL_FIELDS, DETAIL_DEFAULTS)]
     for (repo, k), new_rows in sorted(shards.items()):
         title = "Data:History/PR/%s/%d.tabx" % (repo, k)
         existing = {r[0]: (list(r) + PR_DEFAULTS[len(r) - 7:]) for r in wiki.read_rows(title)}
         for n, row in list(new_rows.items()):
             if (repo, n) in blind and n in existing:
                 row[5:10] = existing[n][5:10]
+                row[11:] = existing[n][11:]
         if claim:
             new_rows = {n: r for n, r in new_rows.items() if n not in existing or claim(repo, existing[n])}
         existing.update(new_rows)
@@ -630,16 +669,52 @@ def released_backports(latest):
     return found
 
 
+def fill_details(wiki, repo=None, limit=None):
+    """给已有的 PR 行补开启时间、合并时间和改动规模：只补 opened_at 为空的行，其余列原样保留。
+
+    读不到的行（私有仓库、已删除的仓库）opened_at 仍为空，下次运行会再试一次。
+    limit 给出时最多补这么多行（试跑用）。
+    """
+    prefix = "History/PR/" + (repo + "/" if repo else "")
+    filled = tried = 0
+    for title in wiki.list_titles(prefix):
+        shard_repo = title.split("/")[2]
+        rows = [list(r) + PR_DEFAULTS[len(r) - 7:] for r in wiki.read_rows(title)]
+        todo = [r for r in rows if not r[11]]
+        if limit is not None:
+            todo = todo[:max(0, limit - tried)]
+        if not todo:
+            continue
+        tried += len(todo)
+        meta = fetch_meta([(shard_repo, r[0]) for r in todo])
+        for row in todo:
+            info = meta.get((shard_repo, row[0]))
+            if info:
+                row[11:16] = [info[f] for f in DETAIL_FIELDS]
+                filled += 1
+        wiki.write(title, tabx_text(PR_FIELDS, rows, "PR 索引，只由脚本写入"), "更新历史采集：补全 PR 的开启与合并时间、改动规模")
+        if limit is not None and tried >= limit:
+            break
+    print("补全详情：尝试 %d 行，成功 %d 行" % (tried, filled))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--versions", nargs="+", help="要处理的正式版（其测试版一并处理）；默认处理最新的正式版，并同步每日构建")
     parser.add_argument("--no-daily", action="store_true", help="不同步每日构建")
+    parser.add_argument("--fill-details", action="store_true",
+                        help="只给线上已有的 PR 行补开启时间、合并时间和改动规模，不处理版本；可与 --repo、--limit 合用")
+    parser.add_argument("--repo", help="与 --fill-details 合用，只补一个仓库")
+    parser.add_argument("--limit", type=int, help="与 --fill-details 合用，最多补这么多行")
     parser.add_argument("--dry-run", action="store_true", help="不连维基，只写到 --out 目录")
     parser.add_argument("--out", default="history-out", help="dry-run 的输出目录")
     args = parser.parse_args()
     stable = stable_versions()
     versions = args.versions or stable[-1:]
     wiki = Wiki(args.out if args.dry_run else None)
+    if args.fill_details:
+        fill_details(wiki, args.repo, args.limit)
+        return
     for version in versions:
         sync_stable(wiki, version)
     if not args.versions and not args.no_daily:
