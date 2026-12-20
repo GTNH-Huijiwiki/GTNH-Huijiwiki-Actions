@@ -492,21 +492,39 @@ def collect_prs(prev, version, changelog, until=None, with_pack=True, extra=None
     return prs
 
 
-def first_seen(prev, pres, prs):
+def first_seen_logs(prev, version):
+    """判断“首次出现”用的日志：[(测试版, 日志文件名)]，按发布顺序。
+
+    优先用从上一个正式版累计的日志。有些测试版官方只给了增量日志（如 2.3.0-RC-2 只有 RC-1 到 RC-2 的），
+    这时改用从最近的更早测试版起的增量日志：增量日志里的 PR 就是在该测试版首次出现的。
+    """
+    index = changelog_index()
+    targets = sorted({tgt for (_, tgt) in index if PRE.match(tgt) and PRE.match(tgt)["base"] == version}, key=version_key)
+    found = []
+    for tgt in targets:
+        name = index.get((prev, tgt))
+        if not name:
+            srcs = [src for (src, t) in index
+                    if t == tgt and PRE.match(src) and PRE.match(src)["base"] == version and version_key(src) < version_key(tgt)]
+            name = index[(max(srcs, key=version_key), tgt)] if srcs else None
+        if name:
+            found.append((tgt, name))
+    return found
+
+
+def first_seen(prev, version, prs):
     """给每个 PR 标出首次出现的测试版；返回只出现在测试版里的 PR（没有进入 prs）。
 
-    官方给的是从上一个正式版累计的日志，最早包含某个 PR 的测试版就是它首次出现的地方。
+    最早包含某个 PR 的测试版日志，就是它首次出现的地方（日志的取法见 first_seen_logs）。
     整合包本体仓库的 PR 不在日志里，按合并时刻与各测试版发布时刻比较。
     """
     seen, orphans = {}, {}
-    for pre in pres:
-        name = changelog_index().get((prev, pre))
-        if not name:
-            continue
+    logs = first_seen_logs(prev, version)
+    for pre, name in logs:
         for key, row in parse_prs(changelog_text(name), pre).items():
             seen.setdefault(key, pre)
             orphans.setdefault(key, row)
-    dates = [(pre, release_date(pre)) for pre in pres]
+    dates = [(pre, release_date(pre)) for pre, _ in logs]
     for key, row in prs.items():
         row["first_seen"] = seen.get(key, "")
         if key[0] == PACK_REPO and row.get("merged_at"):
@@ -604,9 +622,9 @@ def sync_stable(wiki, version):
     write_manifest(wiki, version, mods, summary)
     write_events(wiki, version, events, summary)
     # 先找出只出现在测试版、没有进入最终日志的 PR，再收集全部 PR 并标首次出现
-    orphans = first_seen(prev, pres, read_changelog(changelog, version))
+    orphans = first_seen(prev, version, read_changelog(changelog, version))
     prs = collect_prs(prev, version, changelog, extra=orphans)
-    first_seen(prev, pres, {k: r for k, r in prs.items() if k not in orphans})
+    first_seen(prev, version, {k: r for k, r in prs.items() if k not in orphans})
     count = write_prs(wiki, version, prs, summary)
     print("PR %d 条（其中 %d 条只出现在测试版），分片 %d 个；模组变动 %d 条" % (len(prs), len(orphans), count, len(events)))
     add_repos(wiki, mods, prs, summary)
@@ -641,7 +659,7 @@ def sync_daily(wiki, latest):
     write_events(wiki, version, events, summary)
 
     prs = collect_prs(latest, version, changelog, until=now)
-    first_seen(latest, pres, prs)
+    first_seen(latest, version, prs)
     for key, row in prs.items():
         row["pack_version"] = version
         row["shipped_in"], row["shipped_by"] = "", 0
