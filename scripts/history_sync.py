@@ -18,6 +18,7 @@ Notes/ 下的人工注释从不读写。
   python scripts/history_sync.py --versions 2.9.2 2.9.3   只处理指定的正式版（本地回填用）
   python scripts/history_sync.py --dry-run --out DIR  不连维基，把要写的页面存到 DIR
   python scripts/history_sync.py --fill-details       给线上已有的 PR 行补开启与合并时间、改动规模（本地一次性回填）
+  python scripts/history_sync.py --migrate-layout     把旧布局（含 merged 列）的 PR 分片改写成新布局（一次性）
 
 环境变量：GITHUB_TOKEN（Actions 自带；本地没有时用 gh auth token）、AUTHKEY、BOT_USERNAME、BOT_PASSWORD。
 """
@@ -50,7 +51,7 @@ PRE_RANK = {"beta": 0, "pre": 0, "rc": 1}
 
 PR_FIELDS = [("number", "number", "PR 编号"), ("title", "string", "标题"), ("author", "string", "作者"),
              ("build", "string", "构建号"), ("pack_version", "string", "整合包版本"),
-             ("labels", "string", "GitHub 标签"), ("merged", "string", "合并日期"),
+             ("labels", "string", "GitHub 标签"),
              ("origin", "number", "回移自（原 PR 编号，无则为 0）"),
              ("shipped_in", "string", "已随哪个正式版发布（仅每日构建中的原 PR）"),
              ("shipped_by", "number", "发布时使用的回移 PR 编号，无则为 0"),
@@ -59,9 +60,29 @@ PR_FIELDS = [("number", "number", "PR 编号"), ("title", "string", "标题"), (
              ("additions", "number", "新增行数"), ("deletions", "number", "删除行数"),
              ("changed_files", "number", "改动文件数")]
 PR_COLUMNS = len(PR_FIELDS)
-PR_DEFAULTS = [0, "", 0, "", "", "", 0, 0, 0]  # 第 8 列起的默认值，用来补齐旧的短行
+# 旧布局在 labels 后多一列 merged（只含日期的合并日，与 merged_at 重复），共 16 列；旧的短行只有前 7 列起。
+# LEGACY_DEFAULTS 是旧布局第 8 列起的默认值，也恰好是新布局第 7 列（origin）起的默认值。
+LEGACY_DEFAULTS = [0, "", 0, "", "", "", 0, 0, 0]
 DETAIL_FIELDS = ("opened_at", "merged_at", "additions", "deletions", "changed_files")
 DETAIL_DEFAULTS = ("", "", 0, 0, 0)
+COL_OPENED, COL_MERGED = 10, 11  # 新布局里 opened_at、merged_at 的列号
+
+
+def pr_row(row):
+    """把线上读到的 PR 行统一成新布局（15 列）。旧布局的行去掉 merged 列；merged_at 为空时用 merged 的日期顶上。"""
+    row = list(row)
+    if len(row) == PR_COLUMNS:
+        return row
+    row += LEGACY_DEFAULTS[max(0, len(row) - 7):]
+    merged_day = row.pop(6)
+    row = row[:PR_COLUMNS]
+    if not row[COL_MERGED] and merged_day:
+        row[COL_MERGED] = merged_day
+    return row
+
+
+def read_pr_rows(wiki, title):
+    return [pr_row(r) for r in wiki.read_rows(title)]
 MANIFEST_FIELDS = [("mod", "string", "模组"), ("build", "string", "构建号"),
                    ("side", "string", "端"), ("source", "string", "来源")]
 EVENT_FIELDS = [("pack_version", "string", "整合包版本"), ("mod", "string", "模组"),
@@ -279,7 +300,7 @@ def pack_repo_prs(prev, version, until=None):
             rows[(PACK_REPO, item["number"])] = {
                 "title": item["title"], "author": item["user"]["login"], "build": version,
                 "pack_version": version,
-                "labels": [x["name"] for x in item["labels"]], "merged": (item["closed_at"] or "")[:10],
+                "labels": [x["name"] for x in item["labels"]],
                 "merged_at": item["closed_at"] or ""}
         if len(items) < 100:
             break
@@ -333,12 +354,12 @@ def fetch_meta(keys, titles=None):
                 pr = data.get("p%d" % n)
                 if pr:
                     title = (titles or {}).get((repo, n), "")
-                    meta[(repo, n)] = {"merged": (pr["mergedAt"] or "")[:10],
-                                       "opened_at": pr["createdAt"] or "", "merged_at": pr["mergedAt"] or "",
-                                       "additions": pr["additions"] or 0, "deletions": pr["deletions"] or 0,
-                                       "changed_files": pr["changedFiles"] or 0,
-                                       "labels": [x["name"] for x in pr["labels"]["nodes"]],
-                                       "origin": find_origin(repo, title, pr["body"], pr["baseRefName"])}
+                    meta[(repo, n)] = {
+                        "opened_at": pr["createdAt"] or "", "merged_at": pr["mergedAt"] or "",
+                        "additions": pr["additions"] or 0, "deletions": pr["deletions"] or 0,
+                        "changed_files": pr["changedFiles"] or 0,
+                        "labels": [x["name"] for x in pr["labels"]["nodes"]],
+                        "origin": find_origin(repo, title, pr["body"], pr["baseRefName"])}
     return meta
 
 
@@ -460,7 +481,6 @@ def collect_prs(prev, version, changelog, until=None, with_pack=True, extra=None
         info = meta.get(key, {})
         if "labels" not in row:
             row["labels"] = info.get("labels", [])
-            row["merged"] = info.get("merged", "")
             row["origin"] = info.get("origin", 0)
         for field, default in zip(DETAIL_FIELDS, DETAIL_DEFAULTS):
             if field in info:
@@ -520,15 +540,15 @@ def write_prs(wiki, version, prs, summary, claim=None):
     for (repo, number), row in prs.items():
         shards[(repo, number // SHARD)][number] = [
             number, cell(row["title"]), row["author"], row["build"], row.get("pack_version", version),
-            ",".join(row["labels"]), row["merged"], row.get("origin", 0), row.get("shipped_in", ""),
+            ",".join(row["labels"]), row.get("origin", 0), row.get("shipped_in", ""),
             row.get("shipped_by", 0), row.get("first_seen", "")] + [row.get(f, d) for f, d in zip(DETAIL_FIELDS, DETAIL_DEFAULTS)]
     for (repo, k), new_rows in sorted(shards.items()):
         title = "Data:History/PR/%s/%d.tabx" % (repo, k)
-        existing = {r[0]: (list(r) + PR_DEFAULTS[len(r) - 7:]) for r in wiki.read_rows(title)}
+        existing = {r[0]: r for r in read_pr_rows(wiki, title)}
         for n, row in list(new_rows.items()):
             if (repo, n) in blind and n in existing:
-                row[5:10] = existing[n][5:10]
-                row[11:] = existing[n][11:]
+                row[5:9] = existing[n][5:9]  # 标签、回移自、已发布版本、发布用的回移 PR
+                row[COL_OPENED:] = existing[n][COL_OPENED:]
         if claim:
             new_rows = {n: r for n, r in new_rows.items() if n not in existing or claim(repo, existing[n])}
         existing.update(new_rows)
@@ -640,7 +660,7 @@ def sync_daily(wiki, latest):
         if row[4] != latest:
             return False
         if repo == PACK_REPO:
-            return bool(released_at) and row[6] > released_at
+            return bool(released_at) and row[COL_MERGED][:10] > released_at
         return (repo, row[0]) not in shipped
 
     count = write_prs(wiki, version, prs, summary, claim)
@@ -679,8 +699,8 @@ def fill_details(wiki, repo=None, limit=None):
     filled = tried = 0
     for title in wiki.list_titles(prefix):
         shard_repo = title.split("/")[2]
-        rows = [list(r) + PR_DEFAULTS[len(r) - 7:] for r in wiki.read_rows(title)]
-        todo = [r for r in rows if not r[11]]
+        rows = read_pr_rows(wiki, title)
+        todo = [r for r in rows if not r[COL_OPENED]]
         if limit is not None:
             todo = todo[:max(0, limit - tried)]
         if not todo:
@@ -690,12 +710,27 @@ def fill_details(wiki, repo=None, limit=None):
         for row in todo:
             info = meta.get((shard_repo, row[0]))
             if info:
-                row[11:16] = [info[f] for f in DETAIL_FIELDS]
+                row[COL_OPENED:] = [info[f] for f in DETAIL_FIELDS]
                 filled += 1
         wiki.write(title, tabx_text(PR_FIELDS, rows, "PR 索引，只由脚本写入"), "更新历史采集：补全 PR 的开启与合并时间、改动规模")
         if limit is not None and tried >= limit:
             break
     print("补全详情：尝试 %d 行，成功 %d 行" % (tried, filled))
+
+
+def migrate_layout(wiki, repo=None):
+    """把线上仍是旧布局（16 列，含 merged）的 PR 分片改写成新布局（15 列）。已是新布局的分片不动。"""
+    prefix = "History/PR/" + (repo + "/" if repo else "")
+    changed = total = 0
+    for title in wiki.list_titles(prefix):
+        raw = wiki.read_rows(title)
+        total += 1
+        if all(len(r) == PR_COLUMNS for r in raw):
+            continue
+        rows = [pr_row(r) for r in raw]
+        wiki.write(title, tabx_text(PR_FIELDS, rows, "PR 索引，只由脚本写入"), "更新历史采集：PR 表去掉与合并时间重复的 merged 列")
+        changed += 1
+    print("分片 %d 个，改写 %d 个" % (total, changed))
 
 
 def main():
@@ -704,7 +739,9 @@ def main():
     parser.add_argument("--no-daily", action="store_true", help="不同步每日构建")
     parser.add_argument("--fill-details", action="store_true",
                         help="只给线上已有的 PR 行补开启时间、合并时间和改动规模，不处理版本；可与 --repo、--limit 合用")
-    parser.add_argument("--repo", help="与 --fill-details 合用，只补一个仓库")
+    parser.add_argument("--migrate-layout", action="store_true",
+                        help="只把线上旧布局（含 merged 列）的 PR 分片改写成新布局，不处理版本；可与 --repo 合用")
+    parser.add_argument("--repo", help="与 --fill-details、--migrate-layout 合用，只处理一个仓库")
     parser.add_argument("--limit", type=int, help="与 --fill-details 合用，最多补这么多行")
     parser.add_argument("--dry-run", action="store_true", help="不连维基，只写到 --out 目录")
     parser.add_argument("--out", default="history-out", help="dry-run 的输出目录")
@@ -712,6 +749,9 @@ def main():
     stable = stable_versions()
     versions = args.versions or stable[-1:]
     wiki = Wiki(args.out if args.dry_run else None)
+    if args.migrate_layout:
+        migrate_layout(wiki, args.repo)
+        return
     if args.fill_details:
         fill_details(wiki, args.repo, args.limit)
         return
