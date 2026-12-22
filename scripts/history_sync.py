@@ -4,7 +4,8 @@
   GTNewHorizons/DreamAssemblerXXL 的 releases/manifests/<版本>.json（模组清单）
   GTNewHorizons/DreamAssemblerXXL 的 releases/changelogs/changelog from X to Y.md（每个模组的 PR 与构建号）
   GTNewHorizons/GT-New-Horizons-Modpack 在相邻两个版本发布时间之间合并的 PR（官方日志不含整合包本体）
-  GitHub GraphQL：补取标签、开启与合并时间、增删行数、改动文件数
+  GitHub GraphQL：补取标签、开启与合并时间、增删行数、改动文件数、合并提交
+  各模组仓库的 git 标签（只含提交历史的裸克隆，见 history_tags.py）：按测试版清单判断 PR 首次出现的测试版
 
 写入的表（脚本独占，人工不要改）
   Data:History/Manifest/<版本>.tabx
@@ -29,11 +30,13 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import urllib.parse
 import urllib.request
 from collections import defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import history_tags  # noqa: E402
 
 SHARD = 500
 OWNER = "GTNewHorizons"
@@ -140,8 +143,18 @@ def version_key(version):
 
 def stable_versions():
     """有清单的正式版（2.8.4 起）。更早的版本只有更新日志，用 all_stable_versions。"""
-    names = [item["name"] for item in api_json(CONTENTS + "manifests")]
-    return sorted((n[:-5] for n in names if n.endswith(".json") and STABLE.match(n[:-5])), key=version_key)
+    return sorted((n for n in manifest_names() if STABLE.match(n)), key=version_key)
+
+
+_manifests = None
+
+
+def manifest_names():
+    """官方仓库当前有清单的版本名（含测试版与 daily 等）。"""
+    global _manifests
+    if _manifests is None:
+        _manifests = [item["name"][:-5] for item in api_json(CONTENTS + "manifests") if item["name"].endswith(".json")]
+    return _manifests
 
 
 _index = None
@@ -340,7 +353,7 @@ def fetch_meta(keys, titles=None):
     for repo, numbers in by_repo.items():
         for i in range(0, len(numbers), 40):
             chunk = numbers[i:i + 40]
-            body = " ".join("p%d: pullRequest(number:%d){createdAt mergedAt additions deletions changedFiles baseRefName body labels(first:20){nodes{name}}}" % (n, n) for n in chunk)
+            body = " ".join("p%d: pullRequest(number:%d){createdAt mergedAt additions deletions changedFiles baseRefName body mergeCommit{oid} labels(first:20){nodes{name}}}" % (n, n) for n in chunk)
             try:
                 data = graphql('{ repository(owner:"%s", name:"%s") { %s } }' % (OWNER, repo, body))["repository"]
             except Exception as exc:
@@ -358,6 +371,7 @@ def fetch_meta(keys, titles=None):
                         "opened_at": pr["createdAt"] or "", "merged_at": pr["mergedAt"] or "",
                         "additions": pr["additions"] or 0, "deletions": pr["deletions"] or 0,
                         "changed_files": pr["changedFiles"] or 0,
+                        "merge_sha": (pr["mergeCommit"] or {}).get("oid", ""),
                         "labels": [x["name"] for x in pr["labels"]["nodes"]],
                         "origin": find_origin(repo, title, pr["body"], pr["baseRefName"])}
     return meta
@@ -487,6 +501,7 @@ def collect_prs(prev, version, changelog, until=None, with_pack=True, extra=None
                 row[field] = info[field]
             else:
                 row.setdefault(field, default)
+        row["merge_sha"] = info.get("merge_sha", "")  # 只用于按标签判断测试版，不写进表
         row["no_meta"] = not info  # 私有仓库等读不到时，写入时保留线上已有的标签、日期、回移信息和详情
     inherit_backport_labels(prs)
     return prs
@@ -512,24 +527,67 @@ def first_seen_logs(prev, version):
     return found
 
 
+def prerelease_names(prev, version):
+    """本版本的全部测试版（有日志的与有清单的），按发布顺序。"""
+    found = {pre for pre, _ in first_seen_logs(prev, version)}
+    found.update(n for n in manifest_names() if PRE.match(n) and PRE.match(n)["base"] == version)
+    return sorted(found, key=version_key)
+
+
+_mirrors = None
+
+
+def mirror_root():
+    global _mirrors
+    if _mirrors is None:
+        _mirrors = tempfile.TemporaryDirectory(prefix="history-mirrors-", ignore_cleanup_errors=True)
+    return _mirrors.name
+
+
+def tag_first_seen(pres, dates, prs):
+    """按各测试版清单里的模组版本标签，给出 {(仓库, 编号): 最早包含它的测试版}。
+
+    只处理带合并时间的行；整合包本体仓库不在清单里。取不到仓库或没有清单的部分略过。
+    """
+    by_repo = defaultdict(list)
+    for (repo, number), row in prs.items():
+        if repo != PACK_REPO and row.get("merged_at"):
+            by_repo[repo].append(dict(row, number=number))
+    if not by_repo:
+        return {}
+    manifests = [(pre, load_manifest(pre), dates.get(pre)) for pre in pres]
+    found = {}
+    for repo, rows in sorted(by_repo.items()):
+        builds = [(pre, mods[repo]["build"], date) for pre, mods, date in manifests if mods and repo in mods]
+        folder = history_tags.clone(repo, mirror_root()) if builds else None
+        if not folder:
+            continue
+        for number, pre in history_tags.first_in_tags(folder, rows, builds).items():
+            found[(repo, number)] = pre
+    return found
+
+
 def first_seen(prev, version, prs):
     """给每个 PR 标出首次出现的测试版；返回只出现在测试版里的 PR（没有进入 prs）。
 
-    最早包含某个 PR 的测试版日志，就是它首次出现的地方（日志的取法见 first_seen_logs）。
-    整合包本体仓库的 PR 不在日志里，按合并时刻与各测试版发布时刻比较。
+    取两种依据里较早的一个：最早列出它的测试版日志（日志的取法见 first_seen_logs，日志会漏列），
+    和最早包含它的测试版模组标签（见 tag_first_seen）。
+    整合包本体仓库的 PR 不在日志和清单里，按合并时刻与各测试版发布时刻比较。
     """
     seen, orphans = {}, {}
-    logs = first_seen_logs(prev, version)
-    for pre, name in logs:
+    for pre, name in first_seen_logs(prev, version):
         for key, row in parse_prs(changelog_text(name), pre).items():
             seen.setdefault(key, pre)
             orphans.setdefault(key, row)
-    dates = [(pre, release_date(pre)) for pre, _ in logs]
+    pres = prerelease_names(prev, version)
+    dates = {pre: release_date(pre) for pre in pres}
+    tagged = tag_first_seen(pres, dates, prs)
     for key, row in prs.items():
-        row["first_seen"] = seen.get(key, "")
+        found = [v for v in (seen.get(key), tagged.get(key)) if v]
+        row["first_seen"] = min(found, key=version_key) if found else ""
         if key[0] == PACK_REPO and row.get("merged_at"):
-            for pre, date in dates:
-                if date and row["merged_at"] <= date:
+            for pre in pres:
+                if dates[pre] and row["merged_at"] <= dates[pre]:
                     row["first_seen"] = pre
                     break
     return {k: r for k, r in orphans.items() if k not in prs}
@@ -551,6 +609,20 @@ def write_events(wiki, version, events, summary):
     wiki.write(title, tabx_text(EVENT_FIELDS, merged, "%s 系列各版本的模组新增、升级、移除，由脚本比较相邻两版清单或读更新日志得出" % series), summary)
 
 
+def keep_marks(old, new):
+    """整行覆盖前保留线上已有、本次算不出的两类标记。
+
+    已发布于：只有每日构建能认出主分支原 PR 随哪个正式版发布过（且只看当前系列），新版本正式发布后的采集
+    算不出来，所以线上有值就不清空；除非这一行现在就记在那个版本名下。
+    首次出现的测试版：线上值与本行属于同一个版本时，取两者中较早的（补写过的值不会被日志漏列冲掉）。
+    """
+    if old[7] and not new[7] and old[7] != new[4]:
+        new[7], new[8] = old[7], old[8]
+    m = PRE.match(old[9] or "")
+    if m and m["base"] == new[4] and (not new[9] or version_key(old[9]) < version_key(new[9])):
+        new[9] = old[9]
+
+
 def write_prs(wiki, version, prs, summary, claim=None):
     """写 PR 索引分片。claim 给出时处理的是未发布版本：只覆盖线上还没有的行，或 claim 认领的行。"""
     shards = defaultdict(dict)
@@ -567,6 +639,8 @@ def write_prs(wiki, version, prs, summary, claim=None):
             if (repo, n) in blind and n in existing:
                 row[5:9] = existing[n][5:9]  # 标签、回移自、已发布版本、发布用的回移 PR
                 row[COL_OPENED:] = existing[n][COL_OPENED:]
+            if n in existing:
+                keep_marks(existing[n], row)
         if claim:
             new_rows = {n: r for n, r in new_rows.items() if n not in existing or claim(repo, existing[n])}
         existing.update(new_rows)
@@ -624,7 +698,7 @@ def sync_stable(wiki, version):
     # 先找出只出现在测试版、没有进入最终日志的 PR，再收集全部 PR 并标首次出现
     orphans = first_seen(prev, version, read_changelog(changelog, version))
     prs = collect_prs(prev, version, changelog, extra=orphans)
-    first_seen(prev, version, {k: r for k, r in prs.items() if k not in orphans})
+    first_seen(prev, version, prs)  # 含只出现在测试版的 PR：此时有了合并时间，可按标签判断
     count = write_prs(wiki, version, prs, summary)
     print("PR %d 条（其中 %d 条只出现在测试版），分片 %d 个；模组变动 %d 条" % (len(prs), len(orphans), count, len(events)))
     add_repos(wiki, mods, prs, summary)
