@@ -323,8 +323,9 @@ def pack_repo_prs(prev, version, until=None):
 
 BACKPORT_TITLE = re.compile(r"\(#(\d+)\)\s*$")
 BACKPORT_BODY = re.compile(
-    r"(?i)(?:cherry-?pick(?:ed)?|backport(?:ed)?)\s+(?:of\s+)?"
-    r"(?:https://github\.com/%s/([\w.\-]+)/pull/|#)(\d+)" % OWNER)
+    r"(?i)(?P<revert>\brevert(?:s|ed|ing)?\s+(?:the\s+)?)?"
+    r"(?:cherry-?pick(?:ed)?|backport(?:ed)?)\s+(?:of\s+)?"
+    r"(?:https://github\.com/%s/(?P<repo>[\w.\-]+)/pull/|#)(?P<number>\d+)" % OWNER)
 
 
 def find_origin(repo, title, body, base):
@@ -332,15 +333,16 @@ def find_origin(repo, title, body, base):
 
     目标分支必须是发布分支（release/…），这样直接合入 master 的 PR 不会被标题里的括号误认。
     优先看标题末尾的“(#编号)”，其次看正文里的 Cherrypick of、Backport of。
+    正文写的是 Reverts cherry-pick of 时，这个 PR 撤销了一次回移，本身不是回移。
     """
     if not base.startswith("release"):
         return 0
     m = BACKPORT_TITLE.search(title)
     if m:
         return int(m.group(1))
-    m = BACKPORT_BODY.search(body or "")
-    if m and (m.group(1) in (None, repo)):
-        return int(m.group(2))
+    for m in BACKPORT_BODY.finditer(body or ""):
+        if not m.group("revert"):
+            return int(m.group("number")) if m.group("repo") in (None, repo) else 0
     return 0
 
 

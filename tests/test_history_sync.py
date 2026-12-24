@@ -77,6 +77,27 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(self.rows()[1][9], "2.10.0-beta-1")
 
 
+class OriginTest(unittest.TestCase):
+    """回移识别。"""
+
+    URL = "https://github.com/GTNewHorizons/Demo/pull/5"
+
+    def origin(self, body, title="change", base="release/2.8.x"):
+        return hs.find_origin("Demo", title, body, base)
+
+    def test_backport_wording(self):
+        for body in ("Backport of %s to `release/2.9.x`." % self.URL, "Cherrypick of #5", "cherry-picked #5"):
+            self.assertEqual(self.origin(body), 5, body)
+        self.assertEqual(self.origin("Backport of " + self.URL, base="master"), 0)
+
+    def test_revert_of_backport_is_not_backport(self):
+        for body in ("Reverts cherry-pick of " + self.URL, "Revert the backport of #5"):
+            self.assertEqual(self.origin(body), 0, body)
+
+    def test_backport_of_revert_keeps_origin(self):
+        self.assertEqual(self.origin("Backport of " + self.URL, 'Revert "nerf" (#5)'), 5)
+
+
 class TagTest(unittest.TestCase):
     """用本地临时仓库检验标签包含判断。"""
 
