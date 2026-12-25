@@ -28,6 +28,47 @@ def meta(keys, titles=None):
                 "deletions": 1, "changed_files": 1, "labels": [], "origin": 0} for k in keys}
 
 
+def http_error(code):
+    return hs.urllib.error.HTTPError("https://example.invalid", code, "error", {}, None)
+
+
+class RetryTest(unittest.TestCase):
+    """下载出错时的重试：临时错误重试，404 立即返回。"""
+
+    def setUp(self):
+        for target in (mock.patch.object(hs.time, "sleep"), mock.patch.object(hs, "github_token", lambda: ""),
+                       mock.patch("builtins.print")):
+            target.start()
+            self.addCleanup(target.stop)
+
+    def urlopen(self, *results):
+        opened = mock.patch.object(hs.urllib.request, "urlopen", side_effect=results).start()
+        self.addCleanup(mock.patch.stopall)
+        return opened
+
+    def response(self, body):
+        resp = mock.MagicMock()
+        resp.__enter__.return_value.read.return_value = body
+        return resp
+
+    def test_temporary_errors_are_retried(self):
+        opened = self.urlopen(http_error(503), hs.urllib.error.URLError("reset"), self.response(b"ok"))
+        self.assertEqual(hs.http("https://example.invalid"), b"ok")
+        self.assertEqual(opened.call_count, 3)
+
+    def test_gives_up_after_last_delay(self):
+        tries = len(hs.RETRY_DELAYS) + 1
+        opened = self.urlopen(*[http_error(503) for _ in range(tries)])
+        with self.assertRaises(hs.urllib.error.HTTPError):
+            hs.load_manifest("2.9.3")
+        self.assertEqual(opened.call_count, tries)
+
+    def test_missing_manifest_is_not_retried(self):
+        opened = self.urlopen(http_error(404))
+        self.assertIsNone(hs.load_manifest("2.0.0"))
+        self.assertEqual(opened.call_count, 1)
+
+
 class SyncTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
