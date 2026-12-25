@@ -31,9 +31,12 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from collections import defaultdict
+from http.client import HTTPException
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import history_tags  # noqa: E402
@@ -111,13 +114,30 @@ def github_token():
     return _token
 
 
+# 下载源偶尔返回临时错误（如 raw.githubusercontent.com 的 503 Backend.max_conn reached），按这些间隔重试
+RETRY_DELAYS = (5, 15, 30, 60)
+
+
 def http(url, data=None, accept="application/vnd.github+json"):
+    """发一次只读请求（含 GraphQL 查询）；限流、服务端错误和网络错误时重试，其他错误直接抛出。"""
     headers = {"User-Agent": "GTNH-Huijiwiki-history-sync", "Accept": accept}
     if github_token() and "api.github.com" in url:
         headers["Authorization"] = "Bearer " + github_token()
     req = urllib.request.Request(url, data=data, headers=headers)
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        return resp.read()
+    for delay in RETRY_DELAYS + (None,):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                return resp.read()
+        except urllib.error.HTTPError as exc:
+            if delay is None or (exc.code != 429 and exc.code < 500):
+                raise
+            reason = exc
+        except (OSError, HTTPException) as exc:
+            if delay is None:
+                raise
+            reason = exc
+        print("请求失败（%s），%d 秒后重试：%s" % (reason, delay, url))
+        time.sleep(delay)
 
 
 def api_json(url):
@@ -201,7 +221,9 @@ def load_manifest(version):
     """模组清单；官方只保留了 2.8.4 起的清单，取不到时返回 None。"""
     try:
         data = json.loads(http(RAW + "manifests/" + urllib.parse.quote(version + ".json"), accept="*/*"))
-    except Exception:
+    except urllib.error.HTTPError as exc:
+        if exc.code != 404:
+            raise
         return None
     mods = {}
     for source, key in (("github", "github_mods"), ("external", "external_mods")):
@@ -293,7 +315,9 @@ def release_date(version):
     try:
         info = api_json("https://api.github.com/repos/%s/%s/releases/tags/%s" % (OWNER, PACK_REPO, version))
         return info["published_at"]
-    except Exception:
+    except urllib.error.HTTPError as exc:
+        if exc.code != 404:
+            raise
         return None
 
 
